@@ -1,0 +1,43 @@
+name: Deploy ke Debian via Cloudflared
+
+# b. Deployment dilakukan pada saat melakukan git push
+on:
+  push:
+    branches:
+      - main 
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Cloudflared
+        run: |
+          wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+          sudo dpkg -i cloudflared-linux-amd64.deb
+
+      - name: Setup SSH & Cloudflared Proxy
+        run: |
+          mkdir -p ~/.ssh/
+          
+          # c. Menggunakan secrets di github untuk menyimpan credential server
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          
+          # e. SSH dari github ke server menggunakan cloudflared tunnelling
+          cat << 'EOF' > ~/.ssh/config
+          Host ${{ secrets.SERVER_HOST }}
+            ProxyCommand cloudflared access ssh --hostname %h
+            StrictHostKeyChecking no
+            User ${{ secrets.SERVER_USER }}
+            IdentityFile ~/.ssh/id_rsa
+          EOF
+          chmod 400 ~/.ssh/config
+
+      - name: Eksekusi Git Pull di Server Debian
+        run: |
+          # d. Melakukan perintah git pull di server
+          ssh ${{ secrets.SERVER_HOST }} "cd ${{ secrets.APP_DIR }} && git pull origin main"
